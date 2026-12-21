@@ -1,0 +1,104 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build + tests (${{ matrix.cc }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build python3-numpy python3-scipy octave
+          pip3 install --break-system-packages cantools
+      - name: Configure (warnings are errors)
+        run: cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Unit, SIL, DBC, plant-equivalence and Simulink-block tests
+        run: ctest --test-dir build -L unit --output-on-failure
+      - name: Real-time SIL, two processes over the UDP bus
+        run: ctest --test-dir build -L integration --output-on-failure
+
+  sanitizers:
+    name: Tests + all SIL scenarios under ASan/UBSan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DTMS_SANITIZE=ON
+      - run: cmake --build build
+      - run: ./build/tms_tests
+      - run: ./build/sil_run --scenario all --outdir sil-san
+
+  vcan:
+    name: Real-time SIL over SocketCAN vcan0
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build "linux-modules-extra-$(uname -r)"
+      - name: Bring up vcan0
+        run: |
+          sudo modprobe vcan
+          sudo ip link add dev vcan0 type vcan
+          sudo ip link set up vcan0
+      - run: cmake -S . -B build -G Ninja && cmake --build build
+      - run: scripts/rt_sil_check.sh build socketcan vcan0
+
+  freertos:
+    name: FreeRTOS build (POSIX simulator port) + real-time SIL
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build
+      - run: cmake -S . -B build -G Ninja -DTMS_FREERTOS=ON
+      - run: cmake --build build
+      - name: tms-ecu-freertos against plant-node for 25 s
+        run: |
+          ./build/tms-ecu-freertos --bus udp:47100:0 --ctrl lqg --duration 25 > frt.log 2>&1 &
+          sleep 1
+          ./build/plant-node --bus udp:47100:1 --scenario urban_hot --duration 20
+          wait
+          cat frt.log
+          grep -q "mode=2 ctrl=lqg" frt.log
+
+  static-analysis:
+    name: clang-tidy + cppcheck
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake clang-tidy cppcheck
+      - run: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: clang-tidy on the ECU code
+        run: clang-tidy -p build --quiet src/can/tms_can.c src/can/can_bus.c src/ctrl/controller.c src/app/tms_app.c src/app/tms_ecu.c src/os/os_posix.c
+      - name: cppcheck
+        run: cppcheck --error-exitcode=1 --enable=warning,performance,portability --inline-suppr --std=c11 -I src/can -I src/ctrl -I src/app -I src/os src/can src/ctrl src/app src/os/os_posix.c
+
+  results:
+    name: Regenerate SIL results page
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build python3-matplotlib
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - run: python3 scripts/make_results.py build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sil-results
+          path: |
+            docs/sil-results.md
+            docs/img/
+            results/summary.csv

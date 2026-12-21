@@ -1,0 +1,78 @@
+VERSION "ev-thermal-management 0.1"
+
+NS_ :
+
+BS_:
+
+BU_: TMS VCU BMS MCU TMS_IO
+
+BO_ 272 VCU_ThermalReq: 8 VCU
+ SG_ T_setpoint : 0|8@1+ (0.5,-40) [5|40] "degC" TMS
+ SG_ ModeReq : 8|8@1+ (1,0) [0|2] "" TMS
+ SG_ CtrlSelect : 16|8@1+ (1,0) [0|4] "" TMS
+ SG_ AliveCounter : 48|4@1+ (1,0) [0|15] "" TMS
+ SG_ CRC : 56|8@1+ (1,0) [0|255] "" TMS
+
+BO_ 288 BMS_Thermal: 8 BMS
+ SG_ T_cell_max : 0|16@1+ (0.1,-40) [-40|100] "degC" TMS
+ SG_ I_pack : 16|16@1- (0.1,0) [-3276.8|3276.7] "A" TMS
+ SG_ SOC : 32|8@1+ (0.5,0) [0|100] "%" TMS
+ SG_ T_cell_min : 40|8@1+ (1,-40) [-40|100] "degC" TMS
+ SG_ AliveCounter : 48|4@1+ (1,0) [0|15] "" TMS
+ SG_ BMS_SensorFault : 52|1@1+ (1,0) [0|1] "" TMS
+ SG_ CRC : 56|8@1+ (1,0) [0|255] "" TMS
+
+BO_ 289 TMS_Sensors: 8 TMS_IO
+ SG_ T_cool_batt : 0|16@1+ (0.1,-40) [-40|110] "degC" TMS
+ SG_ T_cool_motor : 16|16@1+ (0.1,-40) [-40|130] "degC" TMS
+ SG_ T_ambient : 32|8@1+ (0.5,-40) [-40|87.5] "degC" TMS
+ SG_ PumpBatt_Fault : 40|1@1+ (1,0) [0|1] "" TMS
+ SG_ PumpMotor_Fault : 41|1@1+ (1,0) [0|1] "" TMS
+ SG_ Chiller_Fault : 42|1@1+ (1,0) [0|1] "" TMS
+ SG_ AliveCounter : 48|4@1+ (1,0) [0|15] "" TMS
+ SG_ CRC : 56|8@1+ (1,0) [0|255] "" TMS
+
+BO_ 290 MCU_Thermal: 8 MCU
+ SG_ T_motor : 0|16@1+ (0.1,-40) [-40|220] "degC" TMS
+ SG_ T_inverter : 16|16@1+ (0.1,-40) [-40|220] "degC" TMS
+ SG_ VehicleSpeed : 32|16@1+ (0.1,0) [0|300] "km/h" TMS
+ SG_ AliveCounter : 48|4@1+ (1,0) [0|15] "" TMS
+ SG_ CRC : 56|8@1+ (1,0) [0|255] "" TMS
+
+BO_ 768 TMS_Command: 8 TMS
+ SG_ Q_cmd : 0|16@1- (1,0) [-5000|7000] "W" TMS_IO
+ SG_ PumpBatt_Flow : 16|8@1+ (0.002,0) [0|0.51] "kg/s" TMS_IO
+ SG_ PumpMotor_Flow : 24|8@1+ (0.002,0) [0|0.51] "kg/s" TMS_IO
+ SG_ Fan_Duty : 32|8@1+ (0.5,0) [0|100] "%" TMS_IO
+ SG_ TMS_Mode : 40|4@1+ (1,0) [0|4] "" TMS_IO
+ SG_ AliveCounter : 48|4@1+ (1,0) [0|15] "" TMS_IO
+ SG_ CRC : 56|8@1+ (1,0) [0|255] "" TMS_IO
+
+BO_ 769 TMS_Limits: 8 TMS
+ SG_ P_dis_max : 0|16@1+ (0.1,0) [0|6553.5] "kW" BMS,VCU,MCU
+ SG_ P_chg_max : 16|16@1+ (0.1,0) [0|6553.5] "kW" BMS,VCU,MCU
+ SG_ MotorTorqueFrac : 32|8@1+ (0.5,0) [0|100] "%" MCU,VCU
+ SG_ TMS_Mode : 40|4@1+ (1,0) [0|4] "" BMS,VCU,MCU
+ SG_ HV_OffRequest : 44|1@1+ (1,0) [0|1] "" BMS,VCU
+ SG_ AliveCounter : 48|4@1+ (1,0) [0|15] "" BMS,VCU,MCU
+ SG_ CRC : 56|8@1+ (1,0) [0|255] "" BMS,VCU,MCU
+
+BO_ 770 TMS_Status: 8 TMS
+ SG_ T_target : 0|8@1+ (0.5,-40) [-40|87.5] "degC" VCU
+ SG_ CtrlId : 8|8@1+ (1,0) [1|4] "" VCU
+ SG_ FaultWord : 16|16@1+ (1,0) [0|65535] "" VCU
+ SG_ CtrlExecTime : 32|16@1+ (1,0) [0|65535] "us" VCU
+ SG_ AliveCounter : 48|4@1+ (1,0) [0|15] "" VCU
+ SG_ CRC : 56|8@1+ (1,0) [0|255] "" VCU
+
+CM_ "Thermal-management ECU bench project. Classic CAN, 500 kbit/s assumed, Intel byte order. CRC-8 SAE J1850 over ID low byte, ID high byte, data bytes 0..6.";
+CM_ BO_ 768 "Q_cmd > 0 runs the chiller, < 0 the PTC heater.";
+CM_ BO_ 769 "P_chg_max also caps regenerative braking.";
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 10000;
+BA_DEF_DEF_ "GenMsgCycleTime" 100;
+BA_ "GenMsgCycleTime" BO_ 770 1000;
+
+VAL_ 272 ModeReq 0 "Drive" 1 "Charge" 2 "Off" ;
+VAL_ 768 TMS_Mode 0 "OFF" 1 "INIT" 2 "NORMAL" 3 "DEGRADED" 4 "SAFE" ;
+VAL_ 769 TMS_Mode 0 "OFF" 1 "INIT" 2 "NORMAL" 3 "DEGRADED" 4 "SAFE" ;

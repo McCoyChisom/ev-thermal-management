@@ -1,0 +1,9 @@
+build*/
+__pycache__/
+*.pyc
+sil-out/
+simulink/*.slx
+simulink/slprj/
+*.autosave
+results/*.csv
+!results/summary.csv
